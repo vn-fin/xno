@@ -1,6 +1,6 @@
 import threading
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker, scoped_session
+from sqlalchemy.orm import sessionmaker, scoped_session, Session
 from sqlalchemy.pool import QueuePool
 from xno import settings
 import logging
@@ -16,9 +16,9 @@ class SqlSession:
 
     def __init__(self, db_name: str):
         self.db_name = db_name
-        self._session = None
+        self._session: Session = None
 
-    def __enter__(self):
+    def __enter__(self) -> Session:
         if self.db_name not in self._sessionmakers:
             with _lock:
                 if self.db_name not in self._sessionmakers:  # double-check
@@ -45,10 +45,13 @@ class SqlSession:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         try:
-            if exc_type is None:
-                self._session.commit()
-            else:
+            if exc_type is not None:
                 self._session.rollback()
+            else:
+                if self._session.new or self._session.dirty or self._session.deleted:
+                    self._session.commit()
+                else:
+                    self._session.rollback()
         finally:
             self._session.close()
             self._session = None
